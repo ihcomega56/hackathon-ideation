@@ -55,7 +55,7 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
         setAttribute() {}
         addEventListener(name, fn) { this.events[name] = fn; }
         querySelector(tag) { return this.children.find(child => child.tag === tag); }
-        getBoundingClientRect() { return { left: this.tag === "board" ? 100 : 0 }; }
+        getBoundingClientRect() { return { top: this.tag === "board" ? 100 : 0 }; }
         closest(tag) { return this.tag === tag ? this : null; }
         focus() { this.focused = true; }
     }
@@ -68,6 +68,7 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
     const state = { version: 1, notes: [
         { id: "legacy", text: "以前の付箋", column: "①不", votes: {} },
         { id: "timed", text: "朝の困りごと", time: "08:00", kind: "journey", votes: {} },
+        { id: "overlap", text: "近い時刻", time: "08:15", kind: "journey", votes: {} },
     ] };
     const calls = [];
     async function fetch(path, options) {
@@ -86,15 +87,18 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
     assert.equal(nodes.untimed.children.length, 1);
     assert.equal(nodes["untimed-heading"].hidden, false);
     const card = nodes.board.children.find(child => child.tag === "article");
-    assert.match(card.style.left, /px$/);
+    assert.equal(card.style.top, "528px");
+    const overlapping = nodes.board.children.find(child => child.children.some(item => item.textContent === "近い時刻"));
+    assert.notEqual(overlapping.style.left, card.style.left);
+    assert.equal(card.children.some(child => child.textContent === "時刻を変更"), false);
     const choose = card.children.find(child => child.textContent === "これに決める");
     await choose.events.click();
     assert.equal(calls[0].operation, "select");
     assert.equal(calls[0].input.id, "timed");
     assert.match(nodes.decision.textContent, /朝の困りごと/);
-    nodes.board.events.click({ target: nodes.board, clientX: 100 + 20 + 978 / 2 });
+    nodes.board.events.click({ target: nodes.board, clientY: 100 + 48 + 720 });
     assert.equal(nodes.time.value, "12:00");
-    assert.equal(doc.getElementById("marker").style.left, "509px");
+    assert.equal(doc.getElementById("marker").style.top, "768px");
     assert.equal(nodes.note.focused, true);
     nodes.kind.value = "idea"; nodes.note.value = "新しい案";
     await nodes.add.events.submit({ preventDefault() {} });
@@ -102,11 +106,17 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
     assert.equal(nodes.note.value, "");
     const old = nodes.untimed.children[0], handle = old.children.find(child => child.draggable);
     const transfer = { setData() {} };
-    handle.events.dragstart({ clientX: 10, dataTransfer: transfer });
+    handle.events.dragstart({ clientY: 10, dataTransfer: transfer });
     let prevented = false;
     nodes.board.events.dragover({ dataTransfer: transfer, preventDefault() { prevented = true; } });
     assert.equal(prevented, true);
-    await nodes.board.events.drop({ clientX: 100 + 20 + 978 * 0.75 + 10, preventDefault() {} });
+    await nodes.board.events.drop({ clientY: 100 + 48 + 1080 + 10, preventDefault() {} });
     assert.deepEqual(calls[2], { operation: "move", input: { id: "legacy", time: "18:00" } });
     assert.equal(nodes.untimed.children.length, 0);
+    const moved = nodes.board.children.find(child => child.children.some(item => item.textContent === "以前の付箋"));
+    const movedHandle = moved.children.find(child => child.draggable);
+    await movedHandle.events.keydown({ key: "ArrowDown", preventDefault() {} });
+    assert.deepEqual(calls[3], { operation: "move", input: { id: "legacy", time: "18:15" } });
+    const focusedCard = nodes.board.children.find(child => child.children.some(item => item.textContent === "以前の付箋"));
+    assert.equal(focusedCard.children.find(child => child.draggable).focused, true);
 });
