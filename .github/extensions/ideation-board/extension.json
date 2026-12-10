@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [{
+    "id": "ideation-board",
+    "displayName": "アイデア決めボード",
+    "description": "ハッカソンの付箋と投票を整理するボード。",
+    "inputSchema": { "type": "object", "additionalProperties": false },
+    "actions": [
+      { "name": "get_board", "description": "保存済みのボードを読む。", "inputSchema": { "type": "object", "additionalProperties": false } },
+      { "name": "add_note", "description": "付箋を追加する。", "inputSchema": { "type": "object", "required": ["column", "text"], "additionalProperties": false, "properties": { "column": { "enum": ["①不", "②ジャーニー", "③棚卸し", "④SCAMPER", "⑤掛け算", "候補", "決定"] }, "text": { "type": "string", "minLength": 1, "maxLength": 200 } } } },
+      { "name": "move_note", "description": "付箋を列に移動する。", "inputSchema": { "type": "object", "required": ["id", "column"], "additionalProperties": false, "properties": { "id": { "type": "string" }, "column": { "enum": ["①不", "②ジャーニー", "③棚卸し", "④SCAMPER", "⑤掛け算", "候補", "決定"] } } } },
+      { "name": "cluster_notes", "description": "似た付箋に共通のグループ名を付ける。", "inputSchema": { "type": "object", "required": ["ids", "label"], "additionalProperties": false, "properties": { "ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }, "label": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
+      { "name": "vote_summary", "description": "付箋別と参加者別の投票数を集計する。", "inputSchema": { "type": "object", "additionalProperties": false } }
+    ]
+  }]
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アイデア決めボード</title>
+<style>
+:root { --status-bar-color: var(--background-color-default, #fff); }
+body { margin: 0; padding: 18px; font: 14px/1.5 var(--font-sans, sans-serif); color: var(--text-color-default, #24292f); background: var(--background-color-default, #fff); }
+h1 { margin: 0; font-size: 22px; } p { margin: 4px 0 12px; color: var(--text-color-muted, #57606a); }
+form, .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+input, select, button { font: inherit; padding: 6px; border: 1px solid var(--border-color-default, #aaa); border-radius: 6px; }
+input { min-width: 150px; } button { cursor: pointer; } button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--color-focus-outline, #0969da); }
+#board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(205px, 1fr); gap: 10px; overflow-x: auto; align-items: start; }
+section { background: var(--background-color-muted, #f6f8fa); border: 1px solid var(--border-color-default, #ddd); border-radius: 8px; padding: 9px; min-height: 230px; }
+h2 { font-size: 15px; margin: 0 0 9px; } article { padding: 10px; margin: 8px 0; background: #fff3bb; color: #24292f; border-radius: 5px; overflow-wrap: anywhere; }
+article p { color: #24292f; white-space: pre-wrap; } article select { max-width: 100%; } .cluster { font-size: 12px; } #error { color: var(--true-color-red, #b42318); min-height: 1.5em; }
+</style>
+</head>
+<body>
+<h1>アイデア決めボード</h1>
+<p>1枚に1つ、短く。発散中は否定せず量を歓迎！ 投票は候補列で1人3票。</p>
+<form id="add"><input id="note" maxlength="200" required placeholder="付箋を書く" aria-label="付箋の内容"><select id="column" aria-label="追加先"></select><button>付箋を追加</button></form>
+<div class="toolbar"><label>投票する人 <input id="voter" maxlength="80" placeholder="参加者名"></label><span id="votes"></span></div>
+<div id="error" role="alert"></div><main id="board"></main>
+<script>
+const columns = ["①不", "②ジャーニー", "③棚卸し", "④SCAMPER", "⑤掛け算", "候補", "決定"];
+const $ = id => document.getElementById(id);
+let board;
+function options(select, selected) {
+  for (const column of columns) {
+    const option = document.createElement("option"); option.value = column; option.textContent = column; option.selected = column === selected; select.append(option);
+  }
+}
+options($("column"), columns[0]);
+function showError(error) { $("error").textContent = error.message; }
+async function request(path, settings) {
+  const response = await fetch(path, settings);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+async function act(operation, input) {
+  try { board = await request("action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation, input }) }); $("error").textContent = ""; render(); }
+  catch (error) { showError(error); }
+}
+async function refresh() {
+  try { board = await request("board"); render(); } catch (error) { showError(error); }
+}
+function render() {
+  const root = $("board"); root.replaceChildren();
+  const voter = $("voter").value.trim();
+  const used = board.notes.reduce((sum, note) => sum + (Object.hasOwn(note.votes || {}, voter) ? note.votes[voter] : 0), 0);
+  $("votes").textContent = voter ? `${voter}: ${used} / 3票` : "参加者名を入力して投票";
+  for (const column of columns) {
+    const section = document.createElement("section"), heading = document.createElement("h2"); heading.textContent = column; section.append(heading);
+    for (const note of board.notes.filter(item => item.column === column)) {
+      const card = document.createElement("article"), content = document.createElement("p"); content.textContent = note.text; card.append(content);
+      if (note.cluster) { const cluster = document.createElement("div"); cluster.className = "cluster"; cluster.textContent = `グループ: ${note.cluster}`; card.append(cluster); }
+      const count = document.createElement("div"); count.textContent = `投票: ${Object.values(note.votes || {}).reduce((a, b) => a + b, 0)}票`; card.append(count);
+      const select = document.createElement("select"); select.setAttribute("aria-label", `「${note.text}」の移動先`); options(select, note.column);
+      select.addEventListener("change", () => act("move", { id: note.id, column: select.value })); card.append(select);
+      if (column === "候補") {
+        const vote = document.createElement("button"); vote.textContent = "1票"; vote.addEventListener("click", () => act("vote", { id: note.id, voter: $("voter").value })); card.append(vote);
+      }
+      section.append(card);
+    }
+    root.append(section);
+  }
+}
+$("add").addEventListener("submit", async event => { event.preventDefault(); const text = $("note").value; await act("add", { text, column: $("column").value }); if (!$("error").textContent) $("note").value = ""; });
+$("voter").addEventListener("input", () => { if (board) render(); });
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
