@@ -18,15 +18,14 @@ test("timeline edits, votes and deletion persist across concurrent writers", asy
         const ids = board.notes.slice(1, 3).map(note => note.id);
         await mutate(file, "move", { id: "old", time: "23:59" });
         await mutate(file, "cluster", { ids, label: "似た不便" });
-        await Promise.all(Array.from({ length: 2 }, () => mutate(file, "vote", { id: ids[0], voter: "参加者", delta: 1 })));
-        await assert.rejects(mutate(file, "vote", { id: ids[0], voter: "参加者", delta: 1 }), /3票/);
-        await mutate(file, "vote", { id: ids[0], voter: "参加者", delta: -1 });
-        await mutate(file, "vote", { id: ids[0], voter: "参加者", delta: -1 });
-        await assert.rejects(mutate(file, "vote", { id: ids[0], voter: "参加者", delta: -1 }), /票はありません/);
+        await Promise.all(Array.from({ length: 4 }, () => mutate(file, "vote", { id: ids[0], delta: 1 })));
+        await Promise.all(Array.from({ length: 3 }, () => mutate(file, "vote", { id: ids[0], delta: -1 })));
+        await mutate(file, "vote", { id: "old", delta: -1 });
+        await assert.rejects(mutate(file, "vote", { id: "old", delta: -1 }), /票はありません/);
         await assert.rejects(mutate(file, "add", { time: "24:00", kind: "idea", text: "不正" }), /時刻/);
         board = await readBoard(file);
-        assert.equal(summary(board).voters["参加者"], 1);
-        assert.deepEqual(board.notes[0], { ...old, time: "23:59" });
+        assert.equal(Object.values(board.notes.find(note => note.id === ids[0]).votes).reduce((a, b) => a + b, 0), 1);
+        assert.deepEqual(board.notes[0], { ...old, time: "23:59", votes: {} });
         await mutate(file, "delete", { id: ids[1] });
         await assert.rejects(mutate(file, "delete", { id: ids[1] }), /見つかりません/);
         board = await readBoard(file);
@@ -50,9 +49,8 @@ test("whiteboard renders notes, votes with buttons and deletes after confirmatio
         addEventListener(name, fn) { this.events[name] = fn; }
         focus() {}
     }
-    const ids = ["board", "untimed", "untimed-heading", "error", "add", "time", "kind", "note", "voter", "voter-status"];
+    const ids = ["board", "untimed", "untimed-heading", "error"];
     const nodes = Object.fromEntries(ids.map(id => [id, new Element(id)]));
-    nodes.time.value = "08:00";
     const doc = { getElementById: id => nodes[id], createElement: tag => new Element(tag), activeElement: {}, body: {} };
     const state = { version: 1, notes: [
         { id: "legacy", text: "以前の付箋", column: "①不", votes: {} },
@@ -77,16 +75,16 @@ test("whiteboard renders notes, votes with buttons and deletes after confirmatio
     const vote = card.children.find(child => child.className === "vote");
     const [minus, , plus, del] = vote.children;
     await plus.events.click();
-    assert.equal(calls.length, 0);
-    assert.match(nodes.error.textContent, /名前/);
-    nodes.voter.value = "A";
-    await plus.events.click();
     await minus.events.click();
-    assert.deepEqual(calls.map(call => call.input), [{ id: "timed", voter: "A", delta: 1 }, { id: "timed", voter: "A", delta: -1 }]);
+    assert.deepEqual(calls.map(call => call.input), [{ id: "timed", delta: 1 }, { id: "timed", delta: -1 }]);
+    const quick = hourRow.children.find(child => child.tag === "input");
+    quick.value = "新しい案";
+    await quick.events.keydown({ key: "Enter", preventDefault() {} });
+    assert.deepEqual(calls[2], { operation: "add", input: { time: "08:00", kind: "journey", text: "新しい案" } });
     await del.events.click();
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(del.textContent, "削除?");
     await del.events.click();
-    assert.deepEqual(calls[2], { operation: "delete", input: { id: "timed" } });
+    assert.deepEqual(calls[3], { operation: "delete", input: { id: "timed" } });
     assert.equal(nodes.board.children[8].children.some(child => child.tag === "article"), false);
 });

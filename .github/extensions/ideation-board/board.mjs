@@ -69,15 +69,16 @@ export async function mutate(file, operation, input) {
             const notes = input.ids.map(id => noteById(board, id));
             for (const note of notes) note.cluster = label;
         } else if (operation === "vote") {
-            const voter = text(input.voter, 80, "参加者名");
             const note = noteById(board, input.id);
             if (input.delta !== 1 && input.delta !== -1) throw new Error("票の変更は1票ずつです。");
             note.votes ||= {};
-            const current = Object.hasOwn(note.votes, voter) ? note.votes[voter] : 0;
-            if (input.delta === 1 && (summary(board).voters[voter] || 0) >= 3) throw new Error("1人3票までです。");
-            if (input.delta === -1 && current === 0) throw new Error("この付箋に入れた自分の票はありません。");
-            if (current + input.delta === 0) delete note.votes[voter];
-            else Object.defineProperty(note.votes, voter, { value: current + input.delta, enumerable: true, writable: true, configurable: true });
+            if (input.delta === 1) {
+                Object.defineProperty(note.votes, "みんな", { value: (Object.hasOwn(note.votes, "みんな") ? note.votes["みんな"] : 0) + 1, enumerable: true, writable: true, configurable: true });
+            } else {
+                const key = Object.keys(note.votes).find(name => note.votes[name] > 0);
+                if (!key) throw new Error("この付箋に入れた票はありません。");
+                if (--note.votes[key] === 0) delete note.votes[key];
+            }
         } else {
             throw new Error("不明な操作です。");
         }
