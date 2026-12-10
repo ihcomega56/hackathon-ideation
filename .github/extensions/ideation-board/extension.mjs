@@ -23,6 +23,7 @@ const handlers = {
     move_note: ctx => mutate(entry(ctx).file, "move", ctx.input),
     cluster_notes: ctx => mutate(entry(ctx).file, "cluster", ctx.input),
     vote_summary: async ctx => summary(await readBoard(entry(ctx).file)),
+    select_note: ctx => mutate(entry(ctx).file, "select", ctx.input),
 };
 
 async function startServer(file) {
@@ -48,7 +49,7 @@ async function startServer(file) {
                     if (body.length > 16384) throw new Error("リクエストが大きすぎます。");
                 }
                 const { operation, input } = JSON.parse(body);
-                if (!["add", "move", "vote"].includes(operation)) throw new Error("不明な操作です。");
+                if (!["add", "move", "vote", "select"].includes(operation)) throw new Error("不明な操作です。");
                 const result = await mutate(file, operation, input);
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
                 res.end(JSON.stringify(result));

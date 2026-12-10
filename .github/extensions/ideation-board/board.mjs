@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export const columns = ["①不", "②ジャーニー", "③棚卸し", "④SCAMPER", "⑤掛け算", "候補", "決定"];
-
 export async function readBoard(file) {
     const board = JSON.parse(await readFile(file, "utf8"));
     if (board.version !== 1 || !Array.isArray(board.notes)) throw new Error("ボードの形式が不正です。");
     return board;
+}
+
+function validTime(value) {
+    if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error("時刻を入力してください。");
+    return value;
 }
 
 function text(value, max, name) {
@@ -29,7 +32,7 @@ export function summary(board) {
             voters[voter] = (voters[voter] || 0) + count;
             total += count;
         }
-        return { id: note.id, text: note.text, column: note.column, votes: total };
+        return { id: note.id, text: note.text, column: note.column, time: note.time ?? null, kind: note.kind ?? null, votes: total };
     });
     return { notes, voters };
 }
@@ -53,11 +56,10 @@ export async function mutate(file, operation, input) {
         const board = await readBoard(file);
         if (!input || typeof input !== "object") throw new Error("入力が不正です。");
         if (operation === "add") {
-            if (!columns.includes(input.column)) throw new Error("列が不正です。");
-            board.notes.push({ id: randomUUID(), column: input.column, text: text(input.text, 200, "付箋"), cluster: "", votes: {} });
+            if (!["journey", "idea"].includes(input.kind)) throw new Error("付箋の種類が不正です。");
+            board.notes.push({ id: randomUUID(), column: input.kind === "journey" ? "②ジャーニー" : "④SCAMPER", kind: input.kind, time: validTime(input.time), text: text(input.text, 200, "付箋"), cluster: "", votes: {} });
         } else if (operation === "move") {
-            if (!columns.includes(input.column)) throw new Error("列が不正です。");
-            noteById(board, input.id).column = input.column;
+            noteById(board, input.id).time = validTime(input.time);
         } else if (operation === "cluster") {
             if (!Array.isArray(input.ids) || !input.ids.length) throw new Error("付箋を選んでください。");
             const label = text(input.label, 80, "グループ名");
@@ -66,10 +68,11 @@ export async function mutate(file, operation, input) {
         } else if (operation === "vote") {
             const voter = text(input.voter, 80, "参加者名");
             const note = noteById(board, input.id);
-            if (note.column !== "候補") throw new Error("候補列の付箋に投票してください。");
             if ((summary(board).voters[voter] || 0) >= 3) throw new Error("1人3票までです。");
             note.votes ||= {};
             Object.defineProperty(note.votes, voter, { value: (Object.hasOwn(note.votes, voter) ? note.votes[voter] : 0) + 1, enumerable: true, writable: true, configurable: true });
+        } else if (operation === "select") {
+            board.selectedNoteId = noteById(board, input.id).id;
         } else {
             throw new Error("不明な操作です。");
         }
