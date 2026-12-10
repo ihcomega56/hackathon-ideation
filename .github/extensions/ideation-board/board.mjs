@@ -60,6 +60,8 @@ export async function mutate(file, operation, input) {
             board.notes.push({ id: randomUUID(), column: input.kind === "journey" ? "②ジャーニー" : "④SCAMPER", kind: input.kind, time: validTime(input.time), text: text(input.text, 200, "付箋"), cluster: "", votes: {} });
         } else if (operation === "move") {
             noteById(board, input.id).time = validTime(input.time);
+        } else if (operation === "edit") {
+            noteById(board, input.id).text = text(input.text, 200, "付箋");
         } else if (operation === "delete") {
             noteById(board, input.id);
             board.notes = board.notes.filter(note => note.id !== input.id);

@@ -55,7 +55,7 @@ async function startServer(file) {
                     if (body.length > 16384) throw new Error("リクエストが大きすぎます。");
                 }
                 const { operation, input } = JSON.parse(body);
-                if (!["add", "move", "vote", "delete"].includes(operation)) throw new Error("不明な操作です。");
+                if (!["add", "move", "vote", "delete", "edit"].includes(operation)) throw new Error("不明な操作です。");
                 const result = await mutate(file, operation, input);
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
                 res.end(JSON.stringify(visibleBoard(result)));

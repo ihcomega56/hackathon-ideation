@@ -17,12 +17,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .hint { padding: 10px 12px; border-left: 3px solid #6f42c1; background: var(--background-color-muted, #f6f8fa); }
 #error { color: var(--true-color-red, #b42318); min-height: 1.5em; }
 .board-scroll { overflow: auto; max-height: 70vh; border: 1px solid var(--border-color-default, #d0d7de); border-radius: 12px; background: var(--background-color-muted, #f6f8fa); }
-#board { min-width: 290px; }
+#board { min-width: 290px; cursor: pointer; }
 #board.drag-over { outline: 3px dashed var(--color-focus-outline, #0969da); outline-offset: -4px; }
 .hour { position: relative; box-sizing: border-box; min-height: 26px; padding: 2px 8px 2px 58px; border-bottom: 1px solid var(--border-color-default, #d0d7de); }
 .hour::before { content: ""; position: absolute; left: 47px; top: 0; bottom: 0; border-left: 2px solid var(--border-color-default, #8c959f); }
 .hour-label { position: absolute; left: 6px; top: 3px; font-weight: 600; font-size: 12px; }
-.quick { width: 100%; box-sizing: border-box; margin: 2px 0; padding: 3px 6px; background: transparent; border-style: dashed; }
+.inline { width: 100%; box-sizing: border-box; }
+article.draft { border: 2px dashed #6e7781; }
 article { display: flex; align-items: center; gap: 7px; box-sizing: border-box; width: 100%; margin: 2px 0; padding: 6px 8px; background: #fff3bb; color: #24292f; border-radius: 7px; overflow-wrap: anywhere; cursor: default; }
 article.idea { background: #e6ddff; } article button { color: #24292f; background: #fff; border-color: #6e7781; color-scheme: light; }
 .content { min-width: 0; flex: 1; } .meta { font-size: 12px; font-weight: 600; } .text { white-space: pre-wrap; }
@@ -35,13 +36,14 @@ article.idea { background: #e6ddff; } article button { color: #24292f; backgroun
 <h1>1日のジャーニー</h1>
 <ol class="steps"><li>1. 1日を書き出す</li><li>2. チャットで SCAMPER</li><li>3. 1つ選ぶ</li></ol>
 <p>朝から夜まで、気になったことを1枚に1つずつ。否定せず、まずは量を出しましょう。</p>
-<p>各時間の「＋ 書く」欄に入力して Enter。付箋の「⠿」はドラッグまたは上下キーで時刻を変更できます。</p>
+<p>時間の行をクリックするとカードが出るので、そのまま書いて Enter。付箋の文字をクリックで編集、付箋の「⠿」はドラッグまたは上下キーで時刻を変更できます。</p>
 <div id="error" role="alert"></div>
 <div class="board-scroll"><div id="untimed-heading" hidden>時刻未設定</div><div id="untimed"></div><main id="board" aria-label="1日のタイムライン"></main></div>
 <script>
 const $ = id => document.getElementById(id);
-let board, snapshot = "", dragging = null, movePending = false;
-let noteHandles = new Map(), voteHandles = new Map(), hourInputs = new Map();
+let draftInput = null;
+let board, snapshot = "", dragging = null, movePending = false, draft = null, editing = false;
+let noteHandles = new Map(), voteHandles = new Map();
 const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || "");
 function formatTime(minutes) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -65,7 +67,7 @@ async function act(operation, input) {
   try { const data = await request("action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation, input }) }); $("error").textContent = ""; update(data); return true; }
   catch (error) { showError(error); return false; }
 }
-async function refresh() { if (dragging || movePending) return; try { const data = await request("board"); if (!dragging && !movePending) update(data); } catch (error) { showError(error); } }
+async function refresh() { if (dragging || movePending || editing) return; try { const data = await request("board"); if (!dragging && !movePending && !editing) update(data); } catch (error) { showError(error); } }
 function button(text, action) { const result = document.createElement("button"); result.type = "button"; result.textContent = text; result.addEventListener("click", action); return result; }
 function makeCard(note) {
   const card = document.createElement("article");
@@ -97,6 +99,23 @@ function makeCard(note) {
   const meta = document.createElement("div"); meta.className = "meta";
   meta.textContent = `${note.time || "時刻未設定"}${note.kind === "idea" || note.column === "④SCAMPER" ? " · アイデア" : ""}`;
   const body = document.createElement("div"); body.className = "text"; body.textContent = note.text; content.append(meta, body);
+  body.title = "クリックで編集";
+  body.addEventListener("click", () => {
+    if (editing) return;
+    editing = true;
+    const input = document.createElement("input"); input.className = "inline"; input.maxLength = 200; input.value = note.text;
+    content.replaceChildren(meta, input);
+    let done = false;
+    async function finish(save) {
+      if (done) return; done = true;
+      const value = input.value.trim();
+      editing = false;
+      if (save && value && value !== note.text) await act("edit", { id: note.id, text: value }); else render();
+    }
+    input.addEventListener("keydown", event => { if (event.isComposing) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
+    input.addEventListener("blur", () => finish(true));
+    input.focus();
+  });
   const vote = document.createElement("div"); vote.className = "vote";
   const count = document.createElement("span"); count.textContent = `${Object.values(note.votes || {}).reduce((a, b) => a + b, 0)}票`;
   async function cast(delta, control) {
@@ -116,30 +135,49 @@ function makeCard(note) {
   vote.append(minus, count, plus, del); card.append(handle, content, vote);
   return card;
 }
+function makeDraft() {
+  const card = document.createElement("article"); card.className = "draft";
+  const content = document.createElement("div"); content.className = "content";
+  const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = draft.time;
+  const input = document.createElement("input"); input.className = "inline"; input.maxLength = 200; input.placeholder = "ここに書く（Enterで追加）"; input.value = draft.text || "";
+  input.addEventListener("input", () => { draft.text = input.value; });
+  let done = false;
+  async function finish(save) {
+    if (done) return; done = true;
+    const current = draft, value = input.value.trim();
+    draft = null;
+    if (save && value) await act("add", { time: current.time, kind: "journey", text: value }); else render();
+  }
+  input.addEventListener("keydown", event => { if (event.isComposing) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
+  input.addEventListener("blur", () => { if (input.isConnected !== false) finish(true); });
+  content.append(meta, input); card.append(content);
+  draftInput = input;
+  return card;
+}
 function render() {
+  draftInput = null;
   const root = $("board"), untimed = $("untimed"); root.replaceChildren(); untimed.replaceChildren();
-  noteHandles = new Map(); voteHandles = new Map(); hourInputs = new Map();
+  noteHandles = new Map(); voteHandles = new Map();
   const timed = board.notes.filter(note => validTime(note.time)).sort((a, b) => a.time.localeCompare(b.time));
   for (let hour = 0; hour < 24; hour++) {
     const row = document.createElement("div"); row.className = "hour"; row.dataset.hour = String(hour);
     const label = document.createElement("span"); label.className = "hour-label"; label.textContent = `${String(hour).padStart(2, "0")}:00`; row.append(label);
     for (const note of timed.filter(item => Number(item.time.slice(0, 2)) === hour)) row.append(makeCard(note));
-    const input = document.createElement("input"); input.className = "quick"; input.maxLength = 200; input.placeholder = "＋ 書く（Enterで追加）";
-    input.setAttribute("aria-label", `${String(hour).padStart(2, "0")}時台に付箋を追加`);
-    input.addEventListener("keydown", async event => {
-      if (event.key !== "Enter" || event.isComposing || !input.value.trim()) return;
-      event.preventDefault();
-      const last = timed.filter(item => Number(item.time.slice(0, 2)) === hour).at(-1);
-      const time = last ? last.time : `${String(hour).padStart(2, "0")}:00`;
-      if (await act("add", { time, kind: "journey", text: input.value })) hourInputs.get(hour)?.focus();
-    });
-    hourInputs.set(hour, input); row.append(input);
+    if (draft && Number(draft.time.slice(0, 2)) === hour) row.append(makeDraft());
     root.append(row);
   }
   const old = board.notes.filter(note => !validTime(note.time));
   $("untimed-heading").hidden = !old.length;
   for (const note of old) untimed.append(makeCard(note));
+  if (draftInput) draftInput.focus();
 }
+$("board").addEventListener("click", event => {
+  if (event.target.closest("article")) return;
+  const row = event.target.closest("[data-hour]");
+  if (!row || editing) return;
+  const hour = Number(row.dataset.hour), same = board.notes.filter(note => validTime(note.time) && Number(note.time.slice(0, 2)) === hour).map(note => note.time).sort().at(-1);
+  draft = { time: same || `${String(hour).padStart(2, "0")}:00`, text: "" }; render();
+});
 $("board").addEventListener("dragover", event => {
   if (!dragging || !event.target.closest("[data-hour]")) return;
   event.preventDefault(); event.dataTransfer.dropEffect = "move"; $("board").classList.add("drag-over");
