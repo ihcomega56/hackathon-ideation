@@ -7,12 +7,12 @@
     "description": "1日のジャーニーとSCAMPERのアイデアを時系列に整理するボード。",
     "inputSchema": { "type": "object", "additionalProperties": false },
     "actions": [
-      { "name": "get_board", "description": "時刻、付箋、決定内容を読む。", "inputSchema": { "type": "object", "additionalProperties": false } },
+      { "name": "get_board", "description": "時刻、付箋、投票を読む。", "inputSchema": { "type": "object", "additionalProperties": false } },
       { "name": "add_note", "description": "確認済みのジャーニーまたはアイデアを時刻とともに追加する。", "inputSchema": { "type": "object", "required": ["time", "kind", "text"], "additionalProperties": false, "properties": { "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "kind": { "enum": ["journey", "idea"] }, "text": { "type": "string", "minLength": 1, "maxLength": 200 } } } },
       { "name": "move_note", "description": "付箋の時刻を変更する。", "inputSchema": { "type": "object", "required": ["id", "time"], "additionalProperties": false, "properties": { "id": { "type": "string" }, "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" } } } },
+      { "name": "delete_note", "description": "付箋を削除する。", "inputSchema": { "type": "object", "required": ["id"], "additionalProperties": false, "properties": { "id": { "type": "string" } } } },
       { "name": "cluster_notes", "description": "似た付箋に共通のグループ名を付ける。", "inputSchema": { "type": "object", "required": ["ids", "label"], "additionalProperties": false, "properties": { "ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }, "label": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
-      { "name": "vote_summary", "description": "付箋別と参加者別の投票数を集計する。", "inputSchema": { "type": "object", "additionalProperties": false } },
-      { "name": "select_note", "description": "参加者が選んだ付箋を決定として記録する。", "inputSchema": { "type": "object", "required": ["id"], "additionalProperties": false, "properties": { "id": { "type": "string" } } } }
+      { "name": "vote_summary", "description": "付箋別と参加者別の投票数を集計する。", "inputSchema": { "type": "object", "additionalProperties": false } }
     ]
   }]
 }

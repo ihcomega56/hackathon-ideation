@@ -17,13 +17,19 @@ function entry(ctx) {
     return server;
 }
 
+function visibleBoard(board) {
+    const result = { ...board };
+    delete result.selectedNoteId;
+    return result;
+}
+
 const handlers = {
-    get_board: ctx => readBoard(entry(ctx).file),
-    add_note: ctx => mutate(entry(ctx).file, "add", ctx.input),
-    move_note: ctx => mutate(entry(ctx).file, "move", ctx.input),
-    cluster_notes: ctx => mutate(entry(ctx).file, "cluster", ctx.input),
+    get_board: async ctx => visibleBoard(await readBoard(entry(ctx).file)),
+    add_note: async ctx => visibleBoard(await mutate(entry(ctx).file, "add", ctx.input)),
+    delete_note: async ctx => visibleBoard(await mutate(entry(ctx).file, "delete", ctx.input)),
+    move_note: async ctx => visibleBoard(await mutate(entry(ctx).file, "move", ctx.input)),
+    cluster_notes: async ctx => visibleBoard(await mutate(entry(ctx).file, "cluster", ctx.input)),
     vote_summary: async ctx => summary(await readBoard(entry(ctx).file)),
-    select_note: ctx => mutate(entry(ctx).file, "select", ctx.input),
 };
 
 async function startServer(file) {
@@ -40,7 +46,7 @@ async function startServer(file) {
                 res.end(html);
             } else if (req.method === "GET" && path === `${prefix}board`) {
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(await readBoard(file)));
+                res.end(JSON.stringify(visibleBoard(await readBoard(file))));
             } else if (req.method === "POST" && path === `${prefix}action`) {
                 if (req.headers.origin !== `http://127.0.0.1:${server.address().port}`) throw new Error("不正なリクエスト元です。");
                 let body = "";
@@ -49,10 +55,10 @@ async function startServer(file) {
                     if (body.length > 16384) throw new Error("リクエストが大きすぎます。");
                 }
                 const { operation, input } = JSON.parse(body);
-                if (!["add", "move", "vote", "select"].includes(operation)) throw new Error("不明な操作です。");
+                if (!["add", "move", "vote", "delete"].includes(operation)) throw new Error("不明な操作です。");
                 const result = await mutate(file, operation, input);
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
-                res.end(JSON.stringify(result));
+                res.end(JSON.stringify(visibleBoard(result)));
             } else {
                 res.writeHead(404).end();
             }

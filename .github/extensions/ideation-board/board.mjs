@@ -60,6 +60,9 @@ export async function mutate(file, operation, input) {
             board.notes.push({ id: randomUUID(), column: input.kind === "journey" ? "②ジャーニー" : "④SCAMPER", kind: input.kind, time: validTime(input.time), text: text(input.text, 200, "付箋"), cluster: "", votes: {} });
         } else if (operation === "move") {
             noteById(board, input.id).time = validTime(input.time);
+        } else if (operation === "delete") {
+            noteById(board, input.id);
+            board.notes = board.notes.filter(note => note.id !== input.id);
         } else if (operation === "cluster") {
             if (!Array.isArray(input.ids) || !input.ids.length) throw new Error("付箋を選んでください。");
             const label = text(input.label, 80, "グループ名");
@@ -68,11 +71,13 @@ export async function mutate(file, operation, input) {
         } else if (operation === "vote") {
             const voter = text(input.voter, 80, "参加者名");
             const note = noteById(board, input.id);
-            if ((summary(board).voters[voter] || 0) >= 3) throw new Error("1人3票までです。");
+            if (input.delta !== 1 && input.delta !== -1) throw new Error("票の変更は1票ずつです。");
             note.votes ||= {};
-            Object.defineProperty(note.votes, voter, { value: (Object.hasOwn(note.votes, voter) ? note.votes[voter] : 0) + 1, enumerable: true, writable: true, configurable: true });
-        } else if (operation === "select") {
-            board.selectedNoteId = noteById(board, input.id).id;
+            const current = Object.hasOwn(note.votes, voter) ? note.votes[voter] : 0;
+            if (input.delta === 1 && (summary(board).voters[voter] || 0) >= 3) throw new Error("1人3票までです。");
+            if (input.delta === -1 && current === 0) throw new Error("この付箋に入れた自分の票はありません。");
+            if (current + input.delta === 0) delete note.votes[voter];
+            else Object.defineProperty(note.votes, voter, { value: current + input.delta, enumerable: true, writable: true, configurable: true });
         } else {
             throw new Error("不明な操作です。");
         }
