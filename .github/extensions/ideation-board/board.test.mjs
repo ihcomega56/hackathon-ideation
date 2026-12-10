@@ -44,7 +44,10 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
     class Element {
         constructor(tag) {
             this.tag = tag; this.children = []; this.events = {}; this.style = {};
-            this.classList = { add: (...names) => names.forEach(name => this.classes.add(name)) };
+            this.classList = {
+                add: (...names) => names.forEach(name => this.classes.add(name)),
+                remove: (...names) => names.forEach(name => this.classes.delete(name)),
+            };
             this.classes = new Set(); this.offsetHeight = 160; this.value = "";
         }
         append(...items) { this.children.push(...items); }
@@ -52,9 +55,16 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
         setAttribute() {}
         addEventListener(name, fn) { this.events[name] = fn; }
         querySelector(tag) { return this.children.find(child => child.tag === tag); }
+        getBoundingClientRect() { return { left: this.tag === "board" ? 100 : 0 }; }
+        closest(tag) { return this.tag === tag ? this : null; }
+        focus() { this.focused = true; }
     }
     const nodes = Object.fromEntries(["board", "untimed", "untimed-heading", "decision", "error", "add", "time", "kind", "note"].map(id => [id, new Element(id)]));
-    const doc = { getElementById: id => nodes[id], createElement: tag => new Element(tag) };
+    nodes.time.value = "08:00";
+    function find(element, id) {
+        return element.id === id ? element : element.children.map(child => find(child, id)).find(Boolean);
+    }
+    const doc = { getElementById: id => nodes[id] || find(nodes.board, id), createElement: tag => new Element(tag) };
     const state = { version: 1, notes: [
         { id: "legacy", text: "以前の付箋", column: "①不", votes: {} },
         { id: "timed", text: "朝の困りごと", time: "08:00", kind: "journey", votes: {} },
@@ -65,6 +75,7 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
             const action = JSON.parse(options.body); calls.push(action);
             if (action.operation === "select") state.selectedNoteId = action.input.id;
             if (action.operation === "add") state.notes.push({ id: "new", ...action.input, votes: {} });
+            if (action.operation === "move") state.notes.find(note => note.id === action.input.id).time = action.input.time;
         }
         return { ok: true, json: async () => structuredClone(state) };
     }
@@ -81,8 +92,21 @@ test("whiteboard renders old notes and sends timeline and selection actions", as
     assert.equal(calls[0].operation, "select");
     assert.equal(calls[0].input.id, "timed");
     assert.match(nodes.decision.textContent, /朝の困りごと/);
-    nodes.time.value = "13:45"; nodes.kind.value = "idea"; nodes.note.value = "新しい案";
+    nodes.board.events.click({ target: nodes.board, clientX: 100 + 20 + 978 / 2 });
+    assert.equal(nodes.time.value, "12:00");
+    assert.equal(doc.getElementById("marker").style.left, "509px");
+    assert.equal(nodes.note.focused, true);
+    nodes.kind.value = "idea"; nodes.note.value = "新しい案";
     await nodes.add.events.submit({ preventDefault() {} });
-    assert.deepEqual(calls[1], { operation: "add", input: { time: "13:45", kind: "idea", text: "新しい案" } });
+    assert.deepEqual(calls[1], { operation: "add", input: { time: "12:00", kind: "idea", text: "新しい案" } });
     assert.equal(nodes.note.value, "");
+    const old = nodes.untimed.children[0], handle = old.children.find(child => child.draggable);
+    const transfer = { setData() {} };
+    handle.events.dragstart({ clientX: 10, dataTransfer: transfer });
+    let prevented = false;
+    nodes.board.events.dragover({ dataTransfer: transfer, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    await nodes.board.events.drop({ clientX: 100 + 20 + 978 * 0.75 + 10, preventDefault() {} });
+    assert.deepEqual(calls[2], { operation: "move", input: { id: "legacy", time: "18:00" } });
+    assert.equal(nodes.untimed.children.length, 0);
 });
