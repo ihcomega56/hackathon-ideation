@@ -53,6 +53,11 @@ function timeFromRow(row, clientY) {
   const quarter = Math.min(3, Math.max(0, Math.floor((clientY - rect.top) / rect.height * 4)));
   return formatTime(Number(row.dataset.hour) * 60 + quarter * 15);
 }
+function isConfirming(input, event) { return event.isComposing || event.keyCode === 229 || input.composing; }
+function watchComposition(input) {
+  input.addEventListener("compositionstart", () => { input.composing = true; });
+  input.addEventListener("compositionend", () => { setTimeout(() => { input.composing = false; }, 0); });
+}
 function showError(error) { $("error").textContent = error.message; }
 async function request(path, settings) {
   const response = await fetch(path, settings), data = await response.json();
@@ -103,7 +108,7 @@ function makeCard(note) {
   body.addEventListener("click", () => {
     if (editing) return;
     editing = true;
-    const input = document.createElement("input"); input.className = "inline"; input.maxLength = 200; input.value = note.text;
+    const input = document.createElement("input"); input.className = "inline"; watchComposition(input); input.maxLength = 200; input.value = note.text;
     content.replaceChildren(meta, input);
     let done = false;
     async function finish(save) {
@@ -112,7 +117,7 @@ function makeCard(note) {
       editing = false;
       if (save && value && value !== note.text) await act("edit", { id: note.id, text: value }); else render();
     }
-    input.addEventListener("keydown", event => { if (event.isComposing) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
+    input.addEventListener("keydown", event => { if (isConfirming(input, event)) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
     input.addEventListener("blur", () => finish(true));
     input.focus();
   });
@@ -139,7 +144,7 @@ function makeDraft() {
   const card = document.createElement("article"); card.className = "draft";
   const content = document.createElement("div"); content.className = "content";
   const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = draft.time;
-  const input = document.createElement("input"); input.className = "inline"; input.maxLength = 200; input.placeholder = "ここに書く（Enterで追加）"; input.value = draft.text || "";
+  const input = document.createElement("input"); input.className = "inline"; watchComposition(input); input.maxLength = 200; input.placeholder = "ここに書く（Enterで追加）"; input.value = draft.text || "";
   input.addEventListener("input", () => { draft.text = input.value; });
   let done = false;
   async function finish(save) {
@@ -148,7 +153,7 @@ function makeDraft() {
     draft = null;
     if (save && value) await act("add", { time: current.time, kind: "journey", text: value }); else render();
   }
-  input.addEventListener("keydown", event => { if (event.isComposing) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
+  input.addEventListener("keydown", event => { if (isConfirming(input, event)) return; if (event.key === "Enter") finish(true); if (event.key === "Escape") finish(false); });
   input.addEventListener("blur", () => { if (input.isConnected !== false) finish(true); });
   content.append(meta, input); card.append(content);
   draftInput = input;
